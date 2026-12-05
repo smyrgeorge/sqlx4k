@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.count
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.runBlocking
 
 class SQLiteStreamTests : SQLiteTestBase() {
 
@@ -35,7 +34,7 @@ class SQLiteStreamTests : SQLiteTestBase() {
     )
 
     @AfterTest
-    fun tearDown(): Unit = runBlocking { db.close().getOrThrow() }
+    fun tearDown() = closeAfterTest(db)
 
     /** Seeds `rows` rows with a recursive CTE (SQLite has no `generate_series` without an extension). */
     private suspend fun seed(rows: Int): String {
@@ -61,7 +60,7 @@ class SQLiteStreamTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `rows are streamed in order in chunks`(): Unit = runBlocking {
+    fun `rows are streamed in order in chunks`() = runSQLiteTest {
         val table = seed(10_000)
         try {
             val ids = db.fetch("select id, v from $table order by id;", fetchSize = 100)
@@ -75,7 +74,7 @@ class SQLiteStreamTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `rows are streamed with a prepared statement`(): Unit = runBlocking {
+    fun `rows are streamed with a prepared statement`() = runSQLiteTest {
         val table = seed(1_000)
         try {
             val statement = Statement.create("select id, v from $table where id > ? order by id;").bind(0, 990)
@@ -89,7 +88,7 @@ class SQLiteStreamTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `rows are mapped with a row mapper`(): Unit = runBlocking {
+    fun `rows are mapped with a row mapper`() = runSQLiteTest {
         val table = seed(100)
         try {
             val mapper = object : RowMapper<Pair<Int, String>> {
@@ -106,7 +105,7 @@ class SQLiteStreamTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `an empty result completes the flow`(): Unit = runBlocking {
+    fun `an empty result completes the flow`() = runSQLiteTest {
         val table = seed(10)
         try {
             assertThat(db.fetch("select id from $table where id > 10;").count()).isEqualTo(0)
@@ -117,7 +116,7 @@ class SQLiteStreamTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `cancelling the collector releases the connection`(): Unit = runBlocking {
+    fun `cancelling the collector releases the connection`() = runSQLiteTest {
         val table = seed(10_000)
         try {
             val first = db.fetch("select id from $table order by id;", fetchSize = 10)
@@ -132,7 +131,7 @@ class SQLiteStreamTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `a failing query fails the collection with an SQLError`(): Unit = runBlocking {
+    fun `a failing query fails the collection with an SQLError`() = runSQLiteTest {
         val res = runCatching { db.fetch("select * from t_missing_${Random.nextInt(1_000_000)};").toList() }
         assertThat(res).isFailure()
         val error = res.exceptionOrNull() as SQLError
@@ -145,7 +144,7 @@ class SQLiteStreamTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `rows are streamed on a connection which stays usable`(): Unit = runBlocking {
+    fun `rows are streamed on a connection which stays usable`() = runSQLiteTest {
         val table = seed(1_000)
         try {
             val cn = db.acquire().getOrThrow()
@@ -169,7 +168,7 @@ class SQLiteStreamTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `rows are streamed in a transaction`(): Unit = runBlocking {
+    fun `rows are streamed in a transaction`() = runSQLiteTest {
         val table = seed(1_000)
         try {
             db.transaction {
@@ -189,7 +188,7 @@ class SQLiteStreamTests : SQLiteTestBase() {
 
     // A fetch size is a hint: the largest one is accepted, not taken for the room to allocate up front.
     @Test
-    fun `the largest fetch size is accepted`(): Unit = runBlocking {
+    fun `the largest fetch size is accepted`() = runSQLiteTest {
         assertThat(db.fetch("select 1 as a;", fetchSize = Int.MAX_VALUE).count()).isEqualTo(1)
     }
 }

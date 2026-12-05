@@ -12,22 +12,21 @@ import io.github.smyrgeorge.sqlx4k.impl.extensions.asLong
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlinx.coroutines.runBlocking
 
 class SQLiteConnectionTests : SQLiteTestBase() {
 
     private val db = testSQLite("SQLiteConnectionTests")
 
     @AfterTest
-    fun tearDown(): Unit = runBlocking { db.close().getOrThrow() }
+    fun tearDown() = closeAfterTest(db)
 
     private fun newTable(): String = "t_cn_${Random.nextInt(1_000_000)}"
-    private fun countRows(table: String): Long = runBlocking {
+    private suspend fun countRows(table: String): Long = run {
         db.fetchAll("select count(*) from $table;").getOrThrow().first().get(0).asLong()
     }
 
     @Test
-    fun `acquire-release should allow operations then forbid after release`(): Unit = runBlocking {
+    fun `acquire-release should allow operations then forbid after release`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -49,7 +48,7 @@ class SQLiteConnectionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `close should be idempotent`(): Unit = runBlocking {
+    fun `close should be idempotent`() = runSQLiteTest {
         val cn: Connection = db.acquire().getOrThrow()
         // First close should succeed
         assertThat(cn.close()).isSuccess()
@@ -60,7 +59,7 @@ class SQLiteConnectionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `connection begin-commit and rollback should work`(): Unit = runBlocking {
+    fun `connection begin-commit and rollback should work`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -86,7 +85,7 @@ class SQLiteConnectionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `fetchAll and execute should work while acquired`(): Unit = runBlocking {
+    fun `fetchAll and execute should work while acquired`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -102,7 +101,7 @@ class SQLiteConnectionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `status should be Acquired then Released`(): Unit = runBlocking {
+    fun `status should be Acquired then Released`() = runSQLiteTest {
         val cn: Connection = db.acquire().getOrThrow()
         assertThat(cn.status).isEqualTo(Connection.Status.Open)
         cn.close().getOrThrow()

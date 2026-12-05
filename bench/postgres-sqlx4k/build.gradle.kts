@@ -37,10 +37,9 @@ tasks.matching { it.name.startsWith("ksp") && it.name != "kspCommonMainKotlinMet
     dependsOn("kspCommonMainKotlinMetadata")
 }
 
+// Only the targets this project has: `-Ptargets` may name targets other modules add (e.g. wasmJs).
 targetsOf(project).forEach {
-    project.tasks.getByName("compileKotlin$it") {
-        dependsOn("kspCommonMainKotlinMetadata")
-    }
+    project.tasks.findByName("compileKotlin$it")?.dependsOn("kspCommonMainKotlinMetadata")
 }
 
 fun targetsOf(project: Project): List<String> {

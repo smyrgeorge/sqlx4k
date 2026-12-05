@@ -16,20 +16,19 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
-import kotlinx.coroutines.runBlocking
 
 class SQLiteInstantTests : SQLiteTestBase() {
 
     private val db = testSQLite("SQLiteInstantTests")
 
     @AfterTest
-    fun tearDown(): Unit = runBlocking { db.close().getOrThrow() }
+    fun tearDown() = closeAfterTest(db)
 
     private fun newTable(): String = "t_ins_${Random.nextInt(1_000_000)}"
 
     // ---- Positional parameter (?) ----
     @Test
-    fun `instant positional param`(): Unit = runBlocking {
+    fun `instant positional param`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text not null)").getOrThrow()
@@ -50,7 +49,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Named parameter (:name) ----
     @Test
-    fun `instant named param`(): Unit = runBlocking {
+    fun `instant named param`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text not null)").getOrThrow()
@@ -71,7 +70,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Null instant binding (positional) ----
     @Test
-    fun `instant null positional binding`(): Unit = runBlocking {
+    fun `instant null positional binding`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text)").getOrThrow()
@@ -91,7 +90,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Null instant binding (named) ----
     @Test
-    fun `instant null named binding`(): Unit = runBlocking {
+    fun `instant null named binding`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text)").getOrThrow()
@@ -112,7 +111,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Epoch zero ----
     @Test
-    fun `instant epoch zero`(): Unit = runBlocking {
+    fun `instant epoch zero`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text not null)").getOrThrow()
@@ -133,7 +132,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Microsecond precision ----
     @Test
-    fun `instant with microsecond precision`(): Unit = runBlocking {
+    fun `instant with microsecond precision`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text not null)").getOrThrow()
@@ -154,7 +153,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Past date ----
     @Test
-    fun `instant past date 1985`(): Unit = runBlocking {
+    fun `instant past date 1985`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text not null)").getOrThrow()
@@ -175,7 +174,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Far future ----
     @Test
-    fun `instant far future 2100`(): Unit = runBlocking {
+    fun `instant far future 2100`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text not null)").getOrThrow()
@@ -196,7 +195,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Reused named parameter ----
     @Test
-    fun `reused named instant param`(): Unit = runBlocking {
+    fun `reused named instant param`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -223,7 +222,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Equality filter ----
     @Test
-    fun `instant equality filter with prepared statement`(): Unit = runBlocking {
+    fun `instant equality filter with prepared statement`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text not null)").getOrThrow()
@@ -248,7 +247,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Range filter ----
     @Test
-    fun `instant range filter`(): Unit = runBlocking {
+    fun `instant range filter`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text not null)").getOrThrow()
@@ -284,7 +283,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Update via named param ----
     @Test
-    fun `update instant via named param`(): Unit = runBlocking {
+    fun `update instant via named param`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text not null)").getOrThrow()
@@ -311,7 +310,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Mixed with other params ----
     @Test
-    fun `instant mixed with other params`(): Unit = runBlocking {
+    fun `instant mixed with other params`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -341,7 +340,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- bindNull Instant type ----
     @Test
-    fun `bindNull with Instant type`(): Unit = runBlocking {
+    fun `bindNull with Instant type`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text)").getOrThrow()
@@ -362,7 +361,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Batch insert + IN filter ----
     @Test
-    fun `batch insert instants and filter by id`(): Unit = runBlocking {
+    fun `batch insert instants and filter by id`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text not null)").getOrThrow()
@@ -401,7 +400,7 @@ class SQLiteInstantTests : SQLiteTestBase() {
 
     // ---- Ordering ----
     @Test
-    fun `instant ordering`(): Unit = runBlocking {
+    fun `instant ordering`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, ts text not null)").getOrThrow()

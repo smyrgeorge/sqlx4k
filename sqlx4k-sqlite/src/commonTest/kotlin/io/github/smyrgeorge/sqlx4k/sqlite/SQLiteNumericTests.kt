@@ -13,14 +13,13 @@ import io.github.smyrgeorge.sqlx4k.impl.extensions.asLong
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlinx.coroutines.runBlocking
 
 class SQLiteNumericTests : SQLiteTestBase() {
 
     private val db = testSQLite("SQLiteNumericTests")
 
     @AfterTest
-    fun tearDown(): Unit = runBlocking { db.close().getOrThrow() }
+    fun tearDown() = closeAfterTest(db)
 
     private fun newTable(): String = "t_numeric_${Random.nextInt(1_000_000)}"
 
@@ -28,7 +27,7 @@ class SQLiteNumericTests : SQLiteTestBase() {
     private suspend fun prepared(sql: String): ResultSet.Row = db.fetchAll(Statement.create(sql)).getOrThrow().first()
 
     /** Runs [sql] both as plain SQL and as a prepared statement and checks that each column renders as [expected]. */
-    private fun assertDecodes(sql: String, vararg expected: String?): Unit = runBlocking {
+    private suspend fun assertDecodes(sql: String, vararg expected: String?): Unit = run {
         val simple = simple(sql)
         val prepared = prepared(sql)
         assertAll {
@@ -40,7 +39,7 @@ class SQLiteNumericTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `numeric values should decode through prepared statements`(): Unit = runBlocking {
+    fun `numeric values should decode through prepared statements`() = runSQLiteTest {
         val st = Statement.create(
             """
             select cast(:a as numeric) as fixed,
@@ -68,57 +67,65 @@ class SQLiteNumericTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `numeric literals render identically`(): Unit = assertDecodes(
-        """
-        select 1.5,
-               -1234.5,
-               -0.0042,
-               0.00000123,
-               123456789.0001,
-               10000,
-               0,
-               0.0,
-               cast(1 as numeric(10,2)),
-               cast('1.50' as numeric),
-               cast('abc' as numeric)
-        """.trimIndent(),
-        "1.5", "-1234.5", "-0.0042", "1.23e-06", "123456789.0001", "10000", "0", "0.0", "1", "1.5", "0"
-    )
+    fun `numeric literals render identically`() = runSQLiteTest {
+        assertDecodes(
+            """
+            select 1.5,
+                   -1234.5,
+                   -0.0042,
+                   0.00000123,
+                   123456789.0001,
+                   10000,
+                   0,
+                   0.0,
+                   cast(1 as numeric(10,2)),
+                   cast('1.50' as numeric),
+                   cast('abc' as numeric)
+            """.trimIndent(),
+            "1.5", "-1234.5", "-0.0042", "1.23e-06", "123456789.0001", "10000", "0", "0.0", "1", "1.5", "0"
+        )
+    }
 
     @Test
-    fun `numeric extremes render identically`(): Unit = assertDecodes(
-        """
-        select 9223372036854775807,
-               -9223372036854775808,
-               3.0,
-               1e16,
-               123456789012345678.0,
-               1e20,
-               -2.5e-7,
-               0.1 + 0.2,
-               1.0 / 3
-        """.trimIndent(),
-        "9223372036854775807", "-9223372036854775808", "3.0", "10000000000000000.0", "1.2345678901234568e+17",
-        "1.0e+20", "-2.5e-07", "0.30000000000000004", "0.3333333333333333"
-    )
+    fun `numeric extremes render identically`() = runSQLiteTest {
+        assertDecodes(
+            """
+            select 9223372036854775807,
+                   -9223372036854775808,
+                   3.0,
+                   1e16,
+                   123456789012345678.0,
+                   1e20,
+                   -2.5e-7,
+                   0.1 + 0.2,
+                   1.0 / 3
+            """.trimIndent(),
+            "9223372036854775807", "-9223372036854775808", "3.0", "10000000000000000.0", "1.2345678901234568e+17",
+            "1.0e+20", "-2.5e-07", "0.30000000000000004", "0.3333333333333333"
+        )
+    }
 
     @Test
-    fun `numeric null decodes as null`(): Unit = assertDecodes(
-        "select cast(null as numeric), cast(null as real)",
-        null, null
-    )
+    fun `numeric null decodes as null`() = runSQLiteTest {
+        assertDecodes(
+            "select cast(null as numeric), cast(null as real)",
+            null, null
+        )
+    }
 
     @Test
-    fun `numeric aggregates render identically`(): Unit = assertDecodes(
-        """
-        select sum(x), avg(x), total(x), sum(x * 1.5), min(x * 0.5), max(x * 0.5)
-        from (select 1 as x union all select 2 union all select 4)
-        """.trimIndent(),
-        "7", "2.3333333333333335", "7.0", "10.5", "0.5", "2.0"
-    )
+    fun `numeric aggregates render identically`() = runSQLiteTest {
+        assertDecodes(
+            """
+            select sum(x), avg(x), total(x), sum(x * 1.5), min(x * 0.5), max(x * 0.5)
+            from (select 1 as x union all select 2 union all select 4)
+            """.trimIndent(),
+            "7", "2.3333333333333335", "7.0", "10.5", "0.5", "2.0"
+        )
+    }
 
     @Test
-    fun `numeric converts to kotlin numbers`(): Unit = runBlocking {
+    fun `numeric converts to kotlin numbers`() = runSQLiteTest {
         val sql = "select cast('42' as numeric), 9000000000, cast('2.25' as numeric)"
         for (row in listOf(simple(sql), prepared(sql))) {
             assertAll {
@@ -130,7 +137,7 @@ class SQLiteNumericTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `numeric column round-trips bound values`(): Unit = runBlocking {
+    fun `numeric column round-trips bound values`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;") }
         db.execute("create table $table(id integer primary key, amount numeric(12,4));").getOrThrow()

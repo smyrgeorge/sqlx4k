@@ -14,20 +14,19 @@ import io.github.smyrgeorge.sqlx4k.impl.extensions.asInt
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlinx.coroutines.runBlocking
 
 class SQLiteByteArrayTests : SQLiteTestBase() {
 
     private val db = testSQLite("SQLiteByteArrayTests")
 
     @AfterTest
-    fun tearDown(): Unit = runBlocking { db.close().getOrThrow() }
+    fun tearDown() = closeAfterTest(db)
 
     private fun newTable(): String = "t_ba_${Random.nextInt(1_000_000)}"
 
     // ---- Positional parameter (?) ----
     @Test
-    fun `blob positional param`(): Unit = runBlocking {
+    fun `blob positional param`() = runSQLiteTest {
         val payload = byteArrayOf(0x01, 0x02, 0x03, 0x04)
         val select = Statement.create("select hex(?) as b").bind(0, payload)
         val row = db.fetchAll(select).getOrThrow().first()
@@ -36,7 +35,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Named parameter (:name) ----
     @Test
-    fun `blob named param`(): Unit = runBlocking {
+    fun `blob named param`() = runSQLiteTest {
         val payload = byteArrayOf(0x10, 0x20, 0x30)
         val select = Statement.create("select hex(:data) as b").bind("data", payload)
         val row = db.fetchAll(select).getOrThrow().first()
@@ -45,7 +44,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Null blob binding (positional) ----
     @Test
-    fun `blob null positional binding`(): Unit = runBlocking {
+    fun `blob null positional binding`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, data blob)").getOrThrow()
@@ -65,7 +64,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Null blob binding (named) ----
     @Test
-    fun `blob null named binding`(): Unit = runBlocking {
+    fun `blob null named binding`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, data blob)").getOrThrow()
@@ -85,7 +84,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Empty blob binding ----
     @Test
-    fun `blob empty array binding`(): Unit = runBlocking {
+    fun `blob empty array binding`() = runSQLiteTest {
         val payload = ByteArray(0)
         val select = Statement.create("select hex(?) as b").bind(0, payload)
         val row = db.fetchAll(select).getOrThrow().first()
@@ -94,7 +93,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Full byte range 0x00..0xFF ----
     @Test
-    fun `blob full byte range binding`(): Unit = runBlocking {
+    fun `blob full byte range binding`() = runSQLiteTest {
         val payload = ByteArray(256) { it.toByte() }
         val select = Statement.create("select hex(:b) as b").bind("b", payload)
         val row = db.fetchAll(select).getOrThrow().first()
@@ -107,7 +106,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Embedded null bytes ----
     @Test
-    fun `blob with embedded nulls`(): Unit = runBlocking {
+    fun `blob with embedded nulls`() = runSQLiteTest {
         val payload = byteArrayOf(0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x03)
         val select = Statement.create("select hex(?) as b").bind(0, payload)
         val row = db.fetchAll(select).getOrThrow().first()
@@ -116,7 +115,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Insert + select roundtrip in a real table ----
     @Test
-    fun `blob insert and select roundtrip`(): Unit = runBlocking {
+    fun `blob insert and select roundtrip`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, data blob not null)").getOrThrow()
@@ -137,7 +136,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Large payload binding (8 KB) ----
     @Test
-    fun `blob large payload binding`(): Unit = runBlocking {
+    fun `blob large payload binding`() = runSQLiteTest {
         val size = 8 * 1024
         val payload = ByteArray(size) { (it * 31).toByte() }
         val select = Statement.create("select hex(?) as b").bind(0, payload)
@@ -151,7 +150,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- UTF-8 text roundtrip via blob param ----
     @Test
-    fun `blob utf8 roundtrip via param`(): Unit = runBlocking {
+    fun `blob utf8 roundtrip via param`() = runSQLiteTest {
         val text = "Γειά σου κόσμε — 🌍"
         val payload = text.encodeToByteArray()
         val select = Statement.create("select hex(:b) as b").bind("b", payload)
@@ -161,7 +160,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Reused named blob parameter ----
     @Test
-    fun `reused named blob param`(): Unit = runBlocking {
+    fun `reused named blob param`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, a blob not null, b blob not null)").getOrThrow()
@@ -185,7 +184,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Filter by blob equality ----
     @Test
-    fun `blob equality filter with prepared statement`(): Unit = runBlocking {
+    fun `blob equality filter with prepared statement`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, data blob not null)").getOrThrow()
@@ -214,7 +213,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Batch insert and filtered select ----
     @Test
-    fun `batch insert blob and filter by id`(): Unit = runBlocking {
+    fun `batch insert blob and filter by id`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, data blob not null)").getOrThrow()
@@ -254,7 +253,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Single byte boundary values ----
     @Test
-    fun `blob single byte boundary values`(): Unit = runBlocking {
+    fun `blob single byte boundary values`() = runSQLiteTest {
         val cases = listOf(
             byteArrayOf(0x00),
             byteArrayOf(0x7F),
@@ -270,7 +269,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Update blob via named param ----
     @Test
-    fun `update blob via named param`(): Unit = runBlocking {
+    fun `update blob via named param`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, data blob not null)").getOrThrow()
@@ -300,7 +299,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Blob length via length() on bound param ----
     @Test
-    fun `blob param with length`(): Unit = runBlocking {
+    fun `blob param with length`() = runSQLiteTest {
         val payload = ByteArray(100) { it.toByte() }
         val select = Statement.create("select length(?) as len").bind(0, payload)
         val row = db.fetchAll(select).getOrThrow().first()
@@ -309,7 +308,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Mixed: blob + other param types ----
     @Test
-    fun `blob mixed with other params`(): Unit = runBlocking {
+    fun `blob mixed with other params`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -343,7 +342,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- bindNull explicit ByteArray type ----
     @Test
-    fun `bindNull with ByteArray type`(): Unit = runBlocking {
+    fun `bindNull with ByteArray type`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, data blob)").getOrThrow()
@@ -364,7 +363,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // ---- Repeated byte pattern ----
     @Test
-    fun `blob repeated byte pattern binding`(): Unit = runBlocking {
+    fun `blob repeated byte pattern binding`() = runSQLiteTest {
         val payload = ByteArray(512) { 0xAB.toByte() }
         val select = Statement.create("select hex(?) as b").bind(0, payload)
         val row = db.fetchAll(select).getOrThrow().first()
@@ -377,7 +376,7 @@ class SQLiteByteArrayTests : SQLiteTestBase() {
 
     // A value is read by its storage class, not by the column's declared type: SQLite stores any value in any column.
     @Test
-    fun `values are read by their storage class whatever the column type`(): Unit = runBlocking {
+    fun `values are read by their storage class whatever the column type`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, b binary(16), t blob)").getOrThrow()

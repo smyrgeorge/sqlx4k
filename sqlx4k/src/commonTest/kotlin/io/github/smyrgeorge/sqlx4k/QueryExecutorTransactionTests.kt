@@ -12,7 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
@@ -21,7 +21,7 @@ class QueryExecutorTransactionTests {
     private fun withTx(tx: ControllableTransaction) = FakeTransactional { Result.success(tx) }
 
     @Test
-    fun `transaction commits on success and returns the block value`() = runBlocking {
+    fun `transaction commits on success and returns the block value`() = runTest {
         val tx = ControllableTransaction()
         val result = withTx(tx).transaction { 42 }
         assertThat(result).isEqualTo(42)
@@ -31,7 +31,7 @@ class QueryExecutorTransactionTests {
     }
 
     @Test
-    fun `transaction rolls back and rethrows when the block throws`() = runBlocking {
+    fun `transaction rolls back and rethrows when the block throws`() = runTest {
         val tx = ControllableTransaction()
         val ex = assertFailsWith<IllegalStateException> {
             withTx(tx).transaction { error("boom") }
@@ -43,7 +43,7 @@ class QueryExecutorTransactionTests {
     }
 
     @Test
-    fun `transaction treats a failed Result block as failure and rolls back`() = runBlocking {
+    fun `transaction treats a failed Result block as failure and rolls back`() = runTest {
         val tx = ControllableTransaction()
         val boom = SQLError(SQLError.Code.Database, "bad")
         val ex = assertFailsWith<SQLError> {
@@ -55,7 +55,7 @@ class QueryExecutorTransactionTests {
     }
 
     @Test
-    fun `transaction commits and returns a successful Result block unchanged`() = runBlocking {
+    fun `transaction commits and returns a successful Result block unchanged`() = runTest {
         val tx = ControllableTransaction()
         val ok = Result.success(7)
         val res = withTx(tx).transaction { ok }
@@ -66,7 +66,7 @@ class QueryExecutorTransactionTests {
     }
 
     @Test
-    fun `transaction attaches a suppressed error when rollback also fails`() = runBlocking {
+    fun `transaction attaches a suppressed error when rollback also fails`() = runTest {
         val rollbackErr = SQLError(SQLError.Code.Database, "rollback failed")
         val tx = ControllableTransaction(rollbackResult = Result.failure(rollbackErr))
         val ex = assertFailsWith<IllegalStateException> {
@@ -79,7 +79,7 @@ class QueryExecutorTransactionTests {
     }
 
     @Test
-    fun `transaction throws TransactionCommitFailed when commit fails and does not roll back`() = runBlocking {
+    fun `transaction throws TransactionCommitFailed when commit fails and does not roll back`() = runTest {
         val commitErr = SQLError(SQLError.Code.Database, "commit failed")
         val tx = ControllableTransaction(commitResult = Result.failure(commitErr))
         val ex = assertFailsWith<SQLError> {
@@ -90,7 +90,7 @@ class QueryExecutorTransactionTests {
     }
 
     @Test
-    fun `transaction rethrows a cancellation during commit as is`() = runBlocking {
+    fun `transaction rethrows a cancellation during commit as is`() = runTest {
         val tx = ControllableTransaction(commitResult = Result.failure(CancellationException("cancelled")))
         val ex = assertFailsWith<CancellationException> { withTx(tx).transaction { 1 } }
         assertThat(ex.message).isEqualTo("cancelled")
@@ -99,7 +99,7 @@ class QueryExecutorTransactionTests {
     }
 
     @Test
-    fun `transaction propagates a begin failure and never runs the block`() = runBlocking {
+    fun `transaction propagates a begin failure and never runs the block`() = runTest {
         val db = FakeTransactional { Result.failure(SQLError(SQLError.Code.Database, "no begin")) }
         var ran = false
         assertFailsWith<SQLError> {
@@ -110,7 +110,7 @@ class QueryExecutorTransactionTests {
     }
 
     @Test
-    fun `transactionCatching returns success for a successful block`() = runBlocking {
+    fun `transactionCatching returns success for a successful block`() = runTest {
         val tx = ControllableTransaction()
         val res = withTx(tx).transactionCatching { 5 }
         assertThat(res.isSuccess).isTrue()
@@ -119,7 +119,7 @@ class QueryExecutorTransactionTests {
     }
 
     @Test
-    fun `transactionCatching returns failure and rolls back for a throwing block`() = runBlocking {
+    fun `transactionCatching returns failure and rolls back for a throwing block`() = runTest {
         val tx = ControllableTransaction()
         val res = withTx(tx).transactionCatching { error("boom") }
         assertThat(res.isFailure).isTrue()
@@ -127,7 +127,7 @@ class QueryExecutorTransactionTests {
     }
 
     @Test
-    fun `transaction still rolls back when the block is cancelled`() = runBlocking {
+    fun `transaction still rolls back when the block is cancelled`() = runTest {
         // rollback() suspends, so it would itself be cancelled unless it runs NonCancellable.
         val tx = ControllableTransaction(suspendOnRollback = true)
         val entered = CompletableDeferred<Unit>()
@@ -145,7 +145,7 @@ class QueryExecutorTransactionTests {
     }
 
     @Test
-    fun `transactionCatching rethrows cancellation instead of returning a failure`() = runBlocking {
+    fun `transactionCatching rethrows cancellation instead of returning a failure`() = runTest {
         val tx = ControllableTransaction()
         val entered = CompletableDeferred<Unit>()
         var continued = false

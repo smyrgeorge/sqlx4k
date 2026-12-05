@@ -14,24 +14,19 @@ import io.github.smyrgeorge.sqlx4k.impl.extensions.asLong
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
-import kotlinx.coroutines.runBlocking
-import kotlinx.io.files.Path
-import kotlinx.io.files.SystemFileSystem
 
 class SQLiteUrlTests : SQLiteTestBase() {
 
     private val dir: String = testDirectory
 
-    private val fs = SystemFileSystem
-
     private fun open(url: String, maxConnections: Int = 1): ISQLite =
         openSQLite(url, ConnectionPool.Options.builder().maxConnections(maxConnections).build())
 
     private fun freshName(prefix: String): String = "$prefix-${Random.nextLong(0, Long.MAX_VALUE)}.db"
-    private fun exists(name: String): Boolean = fs.exists(Path("$dir/$name"))
-    private fun cleanup(name: String, query: String? = null) {
-        listOf("", "-wal", "-shm", "-journal").forEach { fs.delete(Path("$dir/$name$it"), mustExist = false) }
-        if (query != null) fs.delete(Path("$dir/$name?$query"), mustExist = false)
+    private suspend fun exists(name: String): Boolean = testFileExists("$dir/$name")
+    private suspend fun cleanup(name: String, query: String? = null) {
+        listOf("", "-wal", "-shm", "-journal").forEach { deleteTestFile("$dir/$name$it") }
+        if (query != null) deleteTestFile("$dir/$name?$query")
     }
 
     /** `dir` is absolute, so this yields the `sqlite:///abs/path/name.db?...` form from the issue. */
@@ -51,39 +46,50 @@ class SQLiteUrlTests : SQLiteTestBase() {
 
     /** Opens `name` with `query`, runs [block], asserts the file was (or was not) created, cleans up. */
     private fun opened(name: String, query: String?, expectFile: Boolean, block: suspend ISQLite.() -> Unit) =
-        runBlocking {
-            val db = open(url(name, query))
-            try {
-                db.block()
-                assertAll {
-                    assertThat(exists(name), "file '$name' exists").isEqualTo(expectFile)
-                    if (query != null) assertThat(exists("$name?$query"), "mangled file exists").isFalse()
-                }
-            } finally {
-                db.close()
-                cleanup(name, query)
+        runSQLiteTest { openedSuspending(name, query, expectFile, block) }
+
+    private suspend fun openedSuspending(
+        name: String,
+        query: String?,
+        expectFile: Boolean,
+        block: suspend ISQLite.() -> Unit
+    ) {
+        val db = open(url(name, query))
+        try {
+            db.block()
+            val fileExists = exists(name)
+            val mangledExists = query != null && exists("$name?$query")
+            assertAll {
+                assertThat(fileExists, "file '$name' exists").isEqualTo(expectFile)
+                assertThat(mangledExists, "mangled file exists").isFalse()
             }
+        } finally {
+            db.close()
+            cleanup(name, query)
         }
+    }
 
     /**
      * Opening `name` with `query` must fail and must not create the file. Depending on the platform the
      * failure surfaces either when the driver is constructed (native opens a connection up front) or on
-     * the first statement (the JVM and Android pools connect lazily), so both are accepted.
+     * the first statement (the JVM, Android and browser pools connect lazily), so both are accepted.
      */
-    private fun openingFails(name: String, query: String) {
+    private fun openingFails(name: String, query: String) = runSQLiteTest {
         val result = runCatching {
             val db = open(url(name, query))
             try {
-                runBlocking { db.execute("create table t(x integer);").getOrThrow() }
+                db.execute("create table t(x integer);").getOrThrow()
             } finally {
-                runBlocking { db.close() }
+                db.close()
             }
         }
         try {
+            val fileExists = exists(name)
+            val mangledExists = exists("$name?$query")
             assertAll {
                 assertThat(result).isFailure()
-                assertThat(exists(name)).isFalse()
-                assertThat(exists("$name?$query")).isFalse()
+                assertThat(fileExists).isFalse()
+                assertThat(mangledExists).isFalse()
             }
         } finally {
             cleanup(name, query)
@@ -91,59 +97,61 @@ class SQLiteUrlTests : SQLiteTestBase() {
     }
 
     /** A bad URL fails the same way everywhere: at construction, with an [SQLError] of code `Pool`. */
-    private fun urlIsRejected(name: String, query: String) {
+    private fun urlIsRejected(name: String, query: String) = runSQLiteTest {
         val e = runCatching { open(url(name, query)) }.exceptionOrNull()
+        val fileExists = exists(name)
+        val mangledExists = exists("$name?$query")
         assertAll {
             assertThat(e is SQLError && e.code == SQLError.Code.Pool, "expected SQLError(Pool) but was: $e").isTrue()
-            assertThat(exists(name)).isFalse()
-            assertThat(exists("$name?$query")).isFalse()
+            assertThat(fileExists).isFalse()
+            assertThat(mangledExists).isFalse()
         }
     }
 
     // ── mode ────────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `mode=rwc with absolute path creates the file and not one named after the whole query`(): Unit =
+    fun `mode=rwc with absolute path creates the file and not one named after the whole query`() =
         opened(freshName("rwc"), "mode=rwc", expectFile = true) {
             createAndInsert()
             assertThat(count()).isEqualTo(1L)
         }
 
     @Test
-    fun `default mode creates the file`(): Unit =
+    fun `default mode creates the file`() =
         opened(freshName("default"), null, expectFile = true) {
             createAndInsert()
             assertThat(count()).isEqualTo(1L)
         }
 
     @Test
-    fun `mode=ro opens an existing file read-only`(): Unit = runBlocking {
+    fun `mode=ro opens an existing file read-only`() = runSQLiteTest {
         val name = freshName("ro")
         open(url(name, "mode=rwc")).also { it.createAndInsert() }.close()
-        opened(name, "mode=ro", expectFile = true) {
+        openedSuspending(name, "mode=ro", expectFile = true) {
             assertThat(count()).isEqualTo(1L)
             assertThat(execute("insert into t values (2);")).isFailure()
         }
     }
 
     @Test
-    fun `mode=rw opens an existing file read-write`(): Unit = runBlocking {
+    fun `mode=rw opens an existing file read-write`() = runSQLiteTest {
         val name = freshName("rw")
         open(url(name, "mode=rwc")).also { it.createAndInsert() }.close()
-        opened(name, "mode=rw", expectFile = true) {
+        openedSuspending(name, "mode=rw", expectFile = true) {
             execute("insert into t values (2);").getOrThrow()
             assertThat(count()).isEqualTo(2L)
         }
     }
 
     @Test
-    fun `mode=ro does not create a missing file`(): Unit = openingFails(freshName("ro-missing"), "mode=ro")
+    fun `mode=ro does not create a missing file`() = openingFails(freshName("ro-missing"), "mode=ro")
 
     @Test
-    fun `mode=rw does not create a missing file`(): Unit = openingFails(freshName("rw-missing"), "mode=rw")
+    fun `mode=rw does not create a missing file`() = openingFails(freshName("rw-missing"), "mode=rw")
 
     @Test
-    fun `mode=memory does not touch the file system`(): Unit =
+    fun `mode=memory does not touch the file system`() =
         opened(freshName("memory-mode"), "mode=memory", expectFile = false) {
             createAndInsert()
             assertThat(count()).isEqualTo(1L)
@@ -152,7 +160,7 @@ class SQLiteUrlTests : SQLiteTestBase() {
     // ── in-memory ───────────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `in-memory database works`(): Unit = runBlocking {
+    fun `in-memory database works`() = runSQLiteTest {
         val db = open("sqlite::memory:")
         try {
             db.createAndInsert()
@@ -163,7 +171,7 @@ class SQLiteUrlTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `in-memory database with shared cache works`(): Unit = runBlocking {
+    fun `in-memory database with shared cache works`() = runSQLiteTest {
         val db = open("sqlite::memory:?cache=shared")
         try {
             db.createAndInsert()
@@ -182,8 +190,8 @@ class SQLiteUrlTests : SQLiteTestBase() {
 
     /** Native: sqlx opens in-memory databases with a shared cache, so pooled connections see one database. */
     @Test
-    fun `in-memory database with pool larger than one shares the database`(): Unit = runBlocking {
-        if (testPlatform != TestPlatform.Native) return@runBlocking
+    fun `in-memory database with pool larger than one shares the database`() = runSQLiteTest {
+        if (testPlatform != TestPlatform.Native) return@runSQLiteTest
         val db = open("sqlite::memory:", 2)
         try {
             val a = db.acquire().getOrThrow()
@@ -204,60 +212,84 @@ class SQLiteUrlTests : SQLiteTestBase() {
     // ── other parameters ────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `cache parameter on a file database is accepted`(): Unit =
+    fun `cache parameter on a file database is accepted`() =
         opened(freshName("cache"), "cache=private", expectFile = true) {
             createAndInsert()
             assertThat(count()).isEqualTo(1L)
         }
 
-    /** JVM and native (Android rejects `immutable`). */
+    /** JVM and native (Android and the browser reject `immutable`). */
     @Test
-    fun `immutable opens an existing file read-only`(): Unit = runBlocking {
-        if (testPlatform == TestPlatform.Android) return@runBlocking
+    fun `immutable opens an existing file read-only`() = runSQLiteTest {
+        if (testPlatform == TestPlatform.Android || testPlatform == TestPlatform.Wasm) return@runSQLiteTest
         val name = freshName("immutable")
         open(url(name, "mode=rwc")).also { it.createAndInsert() }.close()
-        opened(name, "immutable=1", expectFile = true) {
+        openedSuspending(name, "immutable=1", expectFile = true) {
             assertThat(count()).isEqualTo(1L)
             assertThat(execute("insert into t values (2);")).isFailure()
         }
     }
 
-    /** JVM and native (Android rejects `vfs`), with the `unix` VFS (the default VFS is `win32` on Windows). */
+    /**
+     * JVM and native (Android and the browser reject `vfs`), with the `unix` VFS (the default VFS is `win32` on
+     * Windows).
+     */
     @Test
-    fun `vfs parameter is honoured`() {
-        if (testPlatform == TestPlatform.Android || isWindows) return
-        opened(freshName("vfs"), "vfs=unix&mode=rwc", expectFile = true) {
+    fun `vfs parameter is honoured`() = runSQLiteTest {
+        if (testPlatform == TestPlatform.Android || testPlatform == TestPlatform.Wasm || isWindows) {
+            return@runSQLiteTest
+        }
+        openedSuspending(freshName("vfs"), "vfs=unix&mode=rwc", expectFile = true) {
             createAndInsert()
             assertThat(count()).isEqualTo(1L)
         }
     }
 
-    /** JVM and native (Android rejects `vfs`): a VFS that does not exist proves the parameter reaches SQLite. */
+    /**
+     * JVM and native (Android and the browser reject `vfs`): a VFS that does not exist proves the parameter reaches
+     * SQLite.
+     */
     @Test
-    fun `unknown vfs is rejected`() {
-        if (testPlatform == TestPlatform.Android) return
-        openingFails(freshName("bad-vfs"), "vfs=sqlx4k-no-such-vfs")
+    fun `unknown vfs is rejected`() = runSQLiteTest {
+        if (testPlatform == TestPlatform.Android || testPlatform == TestPlatform.Wasm) return@runSQLiteTest
+        val name = freshName("bad-vfs")
+        val query = "vfs=sqlx4k-no-such-vfs"
+        val result = runCatching {
+            val db = open(url(name, query))
+            try {
+                db.execute("create table t(x integer);").getOrThrow()
+            } finally {
+                db.close()
+            }
+        }
+        try {
+            assertThat(result).isFailure()
+            assertThat(exists(name)).isFalse()
+        } finally {
+            cleanup(name, query)
+        }
     }
 
     // ── journal mode ────────────────────────────────────────────────────────────────────────────
 
+    /** The browser's OPFS storage (the `opfs-sahpool` VFS) has no shared memory, so no WAL: a rollback journal. */
     @Test
-    fun `writable file database uses WAL`(): Unit =
+    fun `writable file database uses WAL`() =
         opened(freshName("wal"), "mode=rwc", expectFile = true) {
             createAndInsert()
-            assertThat(journalMode()).isEqualTo("wal")
+            assertThat(journalMode()).isEqualTo(if (testPlatform == TestPlatform.Wasm) "delete" else "wal")
         }
 
     /** The WAL switch must be skipped for `mode=ro`: it writes to the header, which read-only cannot. */
     @Test
-    fun `mode=ro works on a database that is not in WAL mode`(): Unit = runBlocking {
+    fun `mode=ro works on a database that is not in WAL mode`() = runSQLiteTest {
         val name = freshName("ro-rollback")
         open(url(name, "mode=rwc")).also {
             it.createAndInsert()
             assertThat(it.fetchAll("PRAGMA journal_mode=DELETE;").getOrThrow().first().get(0).asString().lowercase())
                 .isEqualTo("delete")
         }.close()
-        opened(name, "mode=ro", expectFile = true) {
+        openedSuspending(name, "mode=ro", expectFile = true) {
             assertThat(journalMode()).isEqualTo("delete")
             assertThat(count()).isEqualTo(1L)
             assertThat(execute("insert into t values (2);")).isFailure()
@@ -267,41 +299,42 @@ class SQLiteUrlTests : SQLiteTestBase() {
     // ── paths ───────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `path with a space works`(): Unit =
+    fun `path with a space works`() =
         opened("with space-${Random.nextLong(0, Long.MAX_VALUE)}.db", "mode=rwc", expectFile = true) {
             createAndInsert()
             assertThat(count()).isEqualTo(1L)
         }
 
-    /** JVM and native (Android resolves relative names to the app's databases directory). */
+    /**
+     * JVM and native (Android resolves relative names to the app's databases directory). In the browser, a relative
+     * name is a file at the root of the OPFS pool.
+     */
     @Test
-    fun `relative path is resolved against the working directory`(): Unit = runBlocking {
-        if (testPlatform == TestPlatform.Android) return@runBlocking
+    fun `relative path is resolved against the working directory`() = runSQLiteTest {
+        if (testPlatform == TestPlatform.Android) return@runSQLiteTest
         val name = freshName("relative")
         val db = open("sqlite:$name?mode=rwc")
         try {
             db.createAndInsert()
+            val count = db.count()
+            val fileExists = testFileExists(name)
+            val mangledExists = testFileExists("$name?mode=rwc")
             assertAll {
-                assertThat(db.count()).isEqualTo(1L)
-                assertThat(fs.exists(Path(name))).isTrue()
-                assertThat(fs.exists(Path("$name?mode=rwc"))).isFalse()
+                assertThat(count).isEqualTo(1L)
+                assertThat(fileExists).isTrue()
+                assertThat(mangledExists).isFalse()
             }
         } finally {
             db.close()
-            listOf("", "-wal", "-shm", "-journal", "?mode=rwc").forEach {
-                fs.delete(
-                    Path("$name$it"),
-                    mustExist = false
-                )
-            }
+            listOf("", "-wal", "-shm", "-journal", "?mode=rwc").forEach { deleteTestFile("$name$it") }
         }
     }
 
     // ── errors ──────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `invalid mode is rejected`(): Unit = urlIsRejected(freshName("bad-mode"), "mode=bogus")
+    fun `invalid mode is rejected`() = urlIsRejected(freshName("bad-mode"), "mode=bogus")
 
     @Test
-    fun `unknown parameter is rejected`(): Unit = urlIsRejected(freshName("bad-param"), "foo=bar")
+    fun `unknown parameter is rejected`() = urlIsRejected(freshName("bad-param"), "foo=bar")
 }

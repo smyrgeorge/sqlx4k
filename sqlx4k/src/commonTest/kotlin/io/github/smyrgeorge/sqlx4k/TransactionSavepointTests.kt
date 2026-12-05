@@ -20,7 +20,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlin.test.Test
@@ -68,28 +68,28 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `savepoint renders a SAVEPOINT statement`() = runBlocking {
+    fun `savepoint renders a SAVEPOINT statement`() = runTest {
         val tx = RecordingTransaction()
         assertThat(tx.savepoint("sp1")).isSuccess()
         assertThat(tx.executed).containsExactly("SAVEPOINT sp1")
     }
 
     @Test
-    fun `releaseSavepoint renders a RELEASE SAVEPOINT statement`() = runBlocking {
+    fun `releaseSavepoint renders a RELEASE SAVEPOINT statement`() = runTest {
         val tx = RecordingTransaction()
         assertThat(tx.releaseSavepoint("sp1")).isSuccess()
         assertThat(tx.executed).containsExactly("RELEASE SAVEPOINT sp1")
     }
 
     @Test
-    fun `rollbackToSavepoint renders a ROLLBACK TO SAVEPOINT statement`() = runBlocking {
+    fun `rollbackToSavepoint renders a ROLLBACK TO SAVEPOINT statement`() = runTest {
         val tx = RecordingTransaction()
         assertThat(tx.rollbackToSavepoint("sp1")).isSuccess()
         assertThat(tx.executed).containsExactly("ROLLBACK TO SAVEPOINT sp1")
     }
 
     @Test
-    fun `a full savepoint sequence executes in order`() = runBlocking {
+    fun `a full savepoint sequence executes in order`() = runTest {
         val tx = RecordingTransaction()
         tx.savepoint("outer").getOrThrow()
         tx.savepoint("inner_2").getOrThrow()
@@ -104,7 +104,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `safe names are passed through verbatim`() = runBlocking {
+    fun `safe names are passed through verbatim`() = runTest {
         val tx = RecordingTransaction()
         val names = listOf("sp", "sp1", "_sp", "Sp_1", "a_very_long_savepoint_name_42")
         names.forEach { name -> tx.savepoint(name).getOrThrow() }
@@ -112,7 +112,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `unsafe savepoint names fail with UnsafeStringContent and execute nothing`() = runBlocking {
+    fun `unsafe savepoint names fail with UnsafeStringContent and execute nothing`() = runTest {
         val tx = RecordingTransaction()
         // Names are validated with IdentifierString: semicolons, newlines and comment markers are rejected
         // before anything reaches the database. Anything else is left for the database to judge.
@@ -131,7 +131,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `savepoint operations on a closed transaction fail with TransactionIsClosed`() = runBlocking {
+    fun `savepoint operations on a closed transaction fail with TransactionIsClosed`() = runTest {
         val tx = RecordingTransaction()
         tx.commit().getOrThrow()
         listOf(tx.savepoint("sp1"), tx.releaseSavepoint("sp1"), tx.rollbackToSavepoint("sp1")).forEach { res ->
@@ -142,7 +142,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `a database error from execute is propagated unchanged`() = runBlocking {
+    fun `a database error from execute is propagated unchanged`() = runTest {
         val boom = SQLError(SQLError.Code.Database, "no such savepoint: sp1")
         val tx = RecordingTransaction(executeResult = Result.failure(boom))
         val res = tx.rollbackToSavepoint("sp1")
@@ -154,7 +154,7 @@ class TransactionSavepointTests {
     // ---- Block helper: savepoint(name) { } ----
 
     @Test
-    fun `savepoint block releases on success and returns the block value`() = runBlocking {
+    fun `savepoint block releases on success and returns the block value`() = runTest {
         val tx = RecordingTransaction()
         val result = tx.savepoint("sp1") {
             execute("insert into t values (1)").getOrThrow()
@@ -169,7 +169,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `savepoint block rolls back to the savepoint and returns the error when the block throws`() = runBlocking {
+    fun `savepoint block rolls back to the savepoint and returns the error when the block throws`() = runTest {
         val tx = RecordingTransaction()
         val res = tx.savepoint("sp1") {
             execute("insert into t values (1)").getOrThrow()
@@ -188,7 +188,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `savepoint block treats a failed Result as failure and rolls back`() = runBlocking {
+    fun `savepoint block treats a failed Result as failure and rolls back`() = runTest {
         val tx = RecordingTransaction()
         val boom = SQLError(SQLError.Code.Database, "bad")
         val res = tx.savepoint("sp1") { Result.failure<Int>(boom) }
@@ -197,7 +197,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `savepoint block wraps a successful Result block value and releases`() = runBlocking {
+    fun `savepoint block wraps a successful Result block value and releases`() = runTest {
         val tx = RecordingTransaction()
         val ok = Result.success(7)
         val res = tx.savepoint("sp1") { ok }
@@ -206,7 +206,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `savepoint block attaches a suppressed error when the rollback also fails`() = runBlocking {
+    fun `savepoint block attaches a suppressed error when the rollback also fails`() = runTest {
         val rollbackErr = SQLError(SQLError.Code.Database, "rollback failed")
         val tx = RecordingTransaction(failWhen = { if (it.startsWith("ROLLBACK TO")) rollbackErr else null })
         val ex = tx.savepoint("sp1") { error("boom") }.exceptionOrNull()!!
@@ -216,7 +216,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `savepoint block does not run when the savepoint cannot be created`() = runBlocking {
+    fun `savepoint block does not run when the savepoint cannot be created`() = runTest {
         val createErr = SQLError(SQLError.Code.Database, "savepoints unsupported")
         val tx = RecordingTransaction(failWhen = { if (it.startsWith("SAVEPOINT")) createErr else null })
         var ran = false
@@ -227,7 +227,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `savepoint block returns a failed release as a failure`() = runBlocking {
+    fun `savepoint block returns a failed release as a failure`() = runTest {
         val releaseErr = SQLError(SQLError.Code.Database, "release failed")
         val tx = RecordingTransaction(failWhen = { if (it.startsWith("RELEASE")) releaseErr else null })
         val res = tx.savepoint("sp1") { 1 }
@@ -236,7 +236,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `savepoint block generates a distinct safe name when none is given`() = runBlocking {
+    fun `savepoint block generates a distinct safe name when none is given`() = runTest {
         val tx = RecordingTransaction()
         tx.savepoint { 1 }.getOrThrow()
         tx.savepoint { 2 }.getOrThrow()
@@ -255,7 +255,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `nested savepoint blocks use their own names and roll back independently`() = runBlocking {
+    fun `nested savepoint blocks use their own names and roll back independently`() = runTest {
         val tx = RecordingTransaction()
         val outer = tx.savepoint("outer") {
             execute("insert 1").getOrThrow()
@@ -276,7 +276,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `savepoint block on a closed transaction fails before running`() = runBlocking {
+    fun `savepoint block on a closed transaction fails before running`() = runTest {
         val tx = RecordingTransaction()
         tx.commit().getOrThrow()
         var ran = false
@@ -290,7 +290,7 @@ class TransactionSavepointTests {
     // ---- Cancellation ----
 
     @Test
-    fun `savepoint block rethrows cancellation and still rolls back to the savepoint`() = runBlocking {
+    fun `savepoint block rethrows cancellation and still rolls back to the savepoint`() = runTest {
         // execute() suspends, so the rollback would itself be cancelled unless it runs NonCancellable.
         val tx = RecordingTransaction(yieldOnExecute = true)
         val entered = CompletableDeferred<Unit>()
@@ -310,7 +310,7 @@ class TransactionSavepointTests {
     }
 
     @Test
-    fun `savepoint block returns a timeout inside the block as a failure`() = runBlocking {
+    fun `savepoint block returns a timeout inside the block as a failure`() = runTest {
         val tx = RecordingTransaction()
         val res = tx.savepoint("sp1") { withTimeout(10.milliseconds) { awaitCancellation() } }
         assertThat(res.exceptionOrNull()).isNotNull().isInstanceOf<TimeoutCancellationException>()

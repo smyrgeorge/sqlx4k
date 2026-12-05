@@ -12,8 +12,12 @@ import kotlinx.io.writeString
 
 class FileTests {
 
+    // The browser (wasmJs) has no file system.
+    private val hasFileSystem = runCatching { SystemFileSystem.exists(SystemTemporaryDirectory) }.getOrDefault(false)
+
     @Test
     fun `reads files larger than one buffer segment completely`() {
+        if (!hasFileSystem) return
         val dir = Path(SystemTemporaryDirectory, "sqlx4k-file-tests-${Random.nextLong().toULong()}")
         SystemFileSystem.createDirectories(dir)
         val file = Path(dir, "1_large.sql")

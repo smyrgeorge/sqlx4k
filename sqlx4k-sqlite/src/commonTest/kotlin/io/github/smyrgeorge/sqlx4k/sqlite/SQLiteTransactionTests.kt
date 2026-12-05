@@ -9,13 +9,14 @@ import assertk.assertions.isFailure
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isSuccess
+import io.github.smyrgeorge.sqlx4k.Connection
 import io.github.smyrgeorge.sqlx4k.ConnectionPool
+import io.github.smyrgeorge.sqlx4k.QueryExecutor
 import io.github.smyrgeorge.sqlx4k.SQLError
 import io.github.smyrgeorge.sqlx4k.Transaction
 import io.github.smyrgeorge.sqlx4k.impl.coroutines.TransactionContext
 import io.github.smyrgeorge.sqlx4k.impl.extensions.asLong
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -26,23 +27,31 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     private val db = testSQLite("SQLiteTransactionTests")
 
     @AfterTest
-    fun tearDown(): Unit = runBlocking { db.close().getOrThrow() }
+    fun tearDown() = closeAfterTest(db)
 
     // The Android platform driver rejects savepoints: android.database.sqlite intercepts `ROLLBACK TO SAVEPOINT`
     // and ends the whole transaction.
     private val savepointsRejected = testPlatform == TestPlatform.Android
 
     private fun newTable(): String = "t_tx_${Random.nextInt(1_000_000)}"
-    private fun countRows(table: String): Long = runBlocking {
+    private suspend fun countRows(table: String): Long = run {
         db.fetchAll("select count(*) from $table;").getOrThrow().first().get(0).asLong()
     }
 
-    private fun countRowsWhere(table: String, where: String): Long = runBlocking {
+    private suspend fun countRowsWhere(table: String, where: String): Long = run {
         db.fetchAll("select count(*) from $table where $where;").getOrThrow().first().get(0).asLong()
     }
 
+    // The browser has a single connection: while a test holds it, the test reads through it rather than through
+    // another connection of the pool (which would wait for it). Such a read sees the connection's own uncommitted
+    // writes as well, so it cannot tell whether they were committed.
+    private fun readerFor(cn: Connection): QueryExecutor = if (singleConnection) cn else db
+
+    private suspend fun QueryExecutor.countRows(table: String, where: String = "true"): Long =
+        fetchAll("select count(*) from $table where $where;").getOrThrow().first().get(0).asLong()
+
     @Test
-    fun `begin-commit should persist data`(): Unit = runBlocking {
+    fun `begin-commit should persist data`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -57,7 +66,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `begin-rollback should revert data`(): Unit = runBlocking {
+    fun `begin-rollback should revert data`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -72,7 +81,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `using closed transaction should fail`(): Unit = runBlocking {
+    fun `using closed transaction should fail`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -89,7 +98,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `transaction helper should commit on success and rollback on failure`(): Unit = runBlocking {
+    fun `transaction helper should commit on success and rollback on failure`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -120,7 +129,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `TransactionContext new should set current and manage commit and rollback`(): Unit = runBlocking {
+    fun `TransactionContext new should set current and manage commit and rollback`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -154,7 +163,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `TransactionContext withCurrent should reuse current context`(): Unit = runBlocking {
+    fun `TransactionContext withCurrent should reuse current context`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -187,7 +196,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `TransactionContext withCurrent should create new when none exists`(): Unit = runBlocking {
+    fun `TransactionContext withCurrent should create new when none exists`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -211,7 +220,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `commit should be idempotent`(): Unit = runBlocking {
+    fun `commit should be idempotent`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -234,7 +243,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `rollback should be idempotent`(): Unit = runBlocking {
+    fun `rollback should be idempotent`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -257,7 +266,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `commit followed by rollback should fail`(): Unit = runBlocking {
+    fun `commit followed by rollback should fail`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -280,7 +289,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `rollback followed by commit should fail`(): Unit = runBlocking {
+    fun `rollback followed by commit should fail`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -305,8 +314,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     // ---- Savepoints ----
 
     @Test
-    fun `savepoint rollback should revert only changes after the savepoint`(): Unit = runBlocking {
-        if (savepointsRejected) return@runBlocking
+    fun `savepoint rollback should revert only changes after the savepoint`() = runSQLiteTest {
+        if (savepointsRejected) return@runSQLiteTest
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -327,8 +336,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `release savepoint should keep changes`(): Unit = runBlocking {
-        if (savepointsRejected) return@runBlocking
+    fun `release savepoint should keep changes`() = runSQLiteTest {
+        if (savepointsRejected) return@runSQLiteTest
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -346,8 +355,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `rollback to released savepoint should fail`(): Unit = runBlocking {
-        if (savepointsRejected) return@runBlocking
+    fun `rollback to released savepoint should fail`() = runSQLiteTest {
+        if (savepointsRejected) return@runSQLiteTest
         val tx = db.begin().getOrThrow()
         tx.savepoint("sp1").getOrThrow()
         tx.releaseSavepoint("sp1").getOrThrow()
@@ -360,8 +369,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `rollback to savepoint should recover from a failed statement`(): Unit = runBlocking {
-        if (savepointsRejected) return@runBlocking
+    fun `rollback to savepoint should recover from a failed statement`() = runSQLiteTest {
+        if (savepointsRejected) return@runSQLiteTest
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -382,8 +391,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `nested savepoints should roll back independently`(): Unit = runBlocking {
-        if (savepointsRejected) return@runBlocking
+    fun `nested savepoints should roll back independently`() = runSQLiteTest {
+        if (savepointsRejected) return@runSQLiteTest
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -409,8 +418,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `savepoint block should release on success and roll back on failure`(): Unit = runBlocking {
-        if (savepointsRejected) return@runBlocking
+    fun `savepoint block should release on success and roll back on failure`() = runSQLiteTest {
+        if (savepointsRejected) return@runSQLiteTest
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -442,8 +451,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `savepoint block should recover from a failed statement`(): Unit = runBlocking {
-        if (savepointsRejected) return@runBlocking
+    fun `savepoint block should recover from a failed statement`() = runSQLiteTest {
+        if (savepointsRejected) return@runSQLiteTest
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -465,8 +474,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `nested savepoint blocks should roll back independently`(): Unit = runBlocking {
-        if (savepointsRejected) return@runBlocking
+    fun `nested savepoint blocks should roll back independently`() = runSQLiteTest {
+        if (savepointsRejected) return@runSQLiteTest
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;").getOrThrow() }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -493,8 +502,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `savepoint with unsafe name should fail`(): Unit = runBlocking {
-        if (savepointsRejected) return@runBlocking
+    fun `savepoint with unsafe name should fail`() = runSQLiteTest {
+        if (savepointsRejected) return@runSQLiteTest
         val tx = db.begin().getOrThrow()
         // Rejected by IdentifierString before reaching the database (semicolons, comment markers, newlines).
         listOf("sp;1", "sp; drop table t", "sp--x", "sp/*x*/", "sp\n1").forEach { name ->
@@ -509,8 +518,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `savepoint on closed transaction should fail`(): Unit = runBlocking {
-        if (savepointsRejected) return@runBlocking
+    fun `savepoint on closed transaction should fail`() = runSQLiteTest {
+        if (savepointsRejected) return@runSQLiteTest
         val tx = db.begin().getOrThrow()
         tx.commit().getOrThrow()
         listOf(tx.savepoint("sp1"), tx.releaseSavepoint("sp1"), tx.rollbackToSavepoint("sp1")).forEach { res ->
@@ -520,8 +529,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `savepoints should be rejected by the driver`(): Unit = runBlocking {
-        if (!savepointsRejected) return@runBlocking
+    fun `savepoints should be rejected by the driver`() = runSQLiteTest {
+        if (!savepointsRejected) return@runSQLiteTest
         val tx = db.begin().getOrThrow()
         listOf(tx.savepoint("sp1"), tx.releaseSavepoint("sp1"), tx.rollbackToSavepoint("sp1")).forEach { res ->
             assertThat(res).isFailure()
@@ -540,7 +549,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     // A deferred foreign key is only checked when the transaction commits: the COMMIT itself fails, and that
     // failure must be reported, not turned into a successful commit.
     @Test
-    fun `a commit that fails at COMMIT time is reported`(): Unit = runBlocking {
+    fun `a commit that fails at COMMIT time is reported`() = runSQLiteTest {
         val parent = newTable()
         val child = newTable()
         db.execute("create table $parent(id integer primary key);").getOrThrow()
@@ -574,7 +583,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `a connection whose commit failed at COMMIT time is out of the transaction`(): Unit = runBlocking {
+    fun `a connection whose commit failed at COMMIT time is out of the transaction`() = runSQLiteTest {
         val (parent, child) = db.deferredForeignKeyTables()
         val cn = db.acquire().getOrThrow()
         try {
@@ -584,16 +593,18 @@ class SQLiteTransactionTests : SQLiteTestBase() {
             assertThat(tx.commit()).isFailure()
             // Not part of the transaction that failed: committed at once, so the other connections see it.
             cn.execute("insert into $parent(id) values (1);").getOrThrow()
-            assertThat(countRows(parent)).isEqualTo(1L)
-            assertThat(countRows(child)).isEqualTo(0L)
+            assertThat(readerFor(cn).countRows(parent)).isEqualTo(1L)
+            assertThat(readerFor(cn).countRows(child)).isEqualTo(0L)
+            // A single connection: it is out of the transaction if a new one can begin on it (BEGIN fails within one).
+            if (singleConnection) cn.begin().getOrThrow().commit().getOrThrow()
         } finally {
             cn.close()
         }
     }
 
     @Test
-    fun `a pooled connection whose commit failed at COMMIT time goes back to the pool out of the transaction`(): Unit =
-        runBlocking {
+    fun `a pooled connection whose commit failed at COMMIT time goes back to the pool out of the transaction`() =
+        runSQLiteTest {
             // A single connection, so the next transaction runs on the one whose commit failed.
             val single = testSQLite(
                 "SQLiteTransactionTests-single",
@@ -625,10 +636,10 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     // A begin() on a connection already in a transaction nests in it, as a savepoint, on every driver: rolling the
     // nested one back undoes its work only, and committing it leaves the outer one to commit.
     @Test
-    fun `a transaction begun on a connection in a transaction is a savepoint of it`(): Unit = runBlocking {
+    fun `a transaction begun on a connection in a transaction is a savepoint of it`() = runSQLiteTest {
         // The Android platform driver has no savepoints: there, a rolled-back nested transaction rolls back the
         // outer one (see AndroidSQLiteNestedTransactionTests).
-        if (savepointsRejected) return@runBlocking
+        if (savepointsRejected) return@runSQLiteTest
         val table = newTable()
         db.execute("create table $table(id int primary key);").getOrThrow()
         val cn = db.acquire().getOrThrow()
@@ -641,11 +652,11 @@ class SQLiteTransactionTests : SQLiteTestBase() {
             val committed = cn.begin().getOrThrow()
             committed.execute("insert into $table(id) values (3);").getOrThrow()
             committed.commit().getOrThrow()
-            // Not committed yet: the outer transaction is still open.
-            assertThat(countRows(table)).isEqualTo(0L)
+            // Not committed yet: the outer transaction is still open (only another connection can tell).
+            if (!singleConnection) assertThat(countRows(table)).isEqualTo(0L)
             outer.commit().getOrThrow()
-            assertThat(countRowsWhere(table, "id in (1, 3)")).isEqualTo(2L)
-            assertThat(countRows(table)).isEqualTo(2L)
+            assertThat(readerFor(cn).countRows(table, "id in (1, 3)")).isEqualTo(2L)
+            assertThat(readerFor(cn).countRows(table)).isEqualTo(2L)
         } finally {
             cn.close().getOrThrow()
             db.execute("drop table $table;").getOrThrow()
@@ -653,8 +664,8 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `committing a transaction while one nested in it is open rolls back both`(): Unit =
-        runBlocking {
+    fun `committing a transaction while one nested in it is open rolls back both`() =
+        runSQLiteTest {
             val table = newTable()
             db.execute("create table $table(id int primary key);").getOrThrow()
             val cn = db.acquire().getOrThrow()
@@ -669,8 +680,9 @@ class SQLiteTransactionTests : SQLiteTestBase() {
                 assertThat(inner.rollbacked).isEqualTo(true)
                 // The connection is out of both: this one is committed at once.
                 cn.execute("insert into $table(id) values (3);").getOrThrow()
-                assertThat(countRows(table)).isEqualTo(1L)
-                assertThat(countRowsWhere(table, "id = 3")).isEqualTo(1L)
+                assertThat(readerFor(cn).countRows(table)).isEqualTo(1L)
+                assertThat(readerFor(cn).countRows(table, "id = 3")).isEqualTo(1L)
+                if (singleConnection) cn.begin().getOrThrow().commit().getOrThrow()
             } finally {
                 cn.close().getOrThrow()
                 db.execute("drop table $table;").getOrThrow()
@@ -680,7 +692,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
     // A begin() whose caller is cancelled while it runs must leave no transaction open on the connection: the next
     // transaction would nest in it (as a savepoint), and its commit commit nothing for good.
     @Test
-    fun `a begin cancelled while it runs leaves no transaction behind`(): Unit = runBlocking {
+    fun `a begin cancelled while it runs leaves no transaction behind`() = runSQLiteTest {
         val table = newTable()
         db.execute("create table $table(id integer primary key);").getOrThrow()
         val cn = db.acquire().getOrThrow()
@@ -693,7 +705,7 @@ class SQLiteTransactionTests : SQLiteTestBase() {
                 job.join()
                 cn.transaction { execute("insert into $table(id) values ($i);").getOrThrow() }
                 // Committed for good: another connection sees it.
-                assertThat(countRows(table)).isEqualTo(i + 1L)
+                assertThat(readerFor(cn).countRows(table)).isEqualTo(i + 1L)
             }
         } finally {
             cn.close().getOrThrow()

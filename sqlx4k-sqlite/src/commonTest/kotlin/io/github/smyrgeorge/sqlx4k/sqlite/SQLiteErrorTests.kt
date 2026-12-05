@@ -11,7 +11,6 @@ import io.github.smyrgeorge.sqlx4k.SQLError
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlinx.coroutines.runBlocking
 
 class SQLiteErrorTests : SQLiteTestBase() {
 
@@ -19,10 +18,10 @@ class SQLiteErrorTests : SQLiteTestBase() {
         testSQLite("SQLiteErrorTests", options = ConnectionPool.Options.builder().maxConnections(1).build())
 
     @AfterTest
-    fun tearDown(): Unit = runBlocking { db.close().getOrThrow() }
+    fun tearDown() = closeAfterTest(db)
 
     @Test
-    fun `duplicate key should expose the driver error codes`(): Unit = runBlocking {
+    fun `duplicate key should expose the driver error codes`() = runSQLiteTest {
         val table = "t_err_${Random.nextInt(1_000_000)}"
         db.execute("create table $table (id integer primary key, v text unique);").getOrThrow()
         try {
@@ -41,7 +40,7 @@ class SQLiteErrorTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `unmapped database error should expose the codes`(): Unit = runBlocking {
+    fun `unmapped database error should expose the codes`() = runSQLiteTest {
         val res = db.fetchAll("select * from t_missing_${Random.nextInt(1_000_000)};")
         assertThat(res).isFailure()
         val error = res.exceptionOrNull() as SQLError

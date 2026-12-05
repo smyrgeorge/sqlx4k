@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.flow
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isSameInstanceAs
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
@@ -46,37 +46,37 @@ class CrudRepositoryHooksTests {
     // ========================================================================================
 
     @Test
-    fun `preInsertHook returns the same entity instance`() = runBlocking {
+    fun `preInsertHook returns the same entity instance`() = runTest {
         val e = Entity(1)
         assertThat(hooks.preInsertHook(ctx, e)).isSameInstanceAs(e)
     }
 
     @Test
-    fun `preUpdateHook returns the same entity instance`() = runBlocking {
+    fun `preUpdateHook returns the same entity instance`() = runTest {
         val e = Entity(2)
         assertThat(hooks.preUpdateHook(ctx, e)).isSameInstanceAs(e)
     }
 
     @Test
-    fun `preDeleteHook returns the same entity instance`() = runBlocking {
+    fun `preDeleteHook returns the same entity instance`() = runTest {
         val e = Entity(3)
         assertThat(hooks.preDeleteHook(ctx, e)).isSameInstanceAs(e)
     }
 
     @Test
-    fun `afterInsertHook returns the same entity instance`() = runBlocking {
+    fun `afterInsertHook returns the same entity instance`() = runTest {
         val e = Entity(4)
         assertThat(hooks.afterInsertHook(ctx, e)).isSameInstanceAs(e)
     }
 
     @Test
-    fun `afterUpdateHook returns the same entity instance`() = runBlocking {
+    fun `afterUpdateHook returns the same entity instance`() = runTest {
         val e = Entity(5)
         assertThat(hooks.afterUpdateHook(ctx, e)).isSameInstanceAs(e)
     }
 
     @Test
-    fun `afterDeleteHook returns the same entity instance`() = runBlocking {
+    fun `afterDeleteHook returns the same entity instance`() = runTest {
         val e = Entity(6)
         assertThat(hooks.afterDeleteHook(ctx, e)).isSameInstanceAs(e)
     }
@@ -86,7 +86,7 @@ class CrudRepositoryHooksTests {
     // ========================================================================================
 
     @Test
-    fun `aroundQuery returns exactly the block result and invokes block once`() = runBlocking {
+    fun `aroundQuery returns exactly the block result and invokes block once`() = runTest {
         val stmt = Statement.create("select 1")
         var invocations = 0
         val expected = Any()
@@ -99,7 +99,7 @@ class CrudRepositoryHooksTests {
     }
 
     @Test
-    fun `aroundQuery propagates an exception thrown by the block`() = runBlocking {
+    fun `aroundQuery propagates an exception thrown by the block`() = runTest {
         val stmt = Statement.create("insert into t values (1)")
         val ex = assertFailsWith<IllegalStateException> {
             hooks.aroundQuery<Unit>("insert", stmt) {

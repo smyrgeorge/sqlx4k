@@ -14,6 +14,7 @@
 ![](https://img.shields.io/static/v1?label=&message=Windows&color=blue)
 ![](https://img.shields.io/static/v1?label=&message=iOS&color=blue)
 ![](https://img.shields.io/static/v1?label=&message=Android&color=blue)
+![](https://img.shields.io/static/v1?label=&message=Browser%20(SQLite)&color=blue)
 
 A coroutine-first SQL toolkit with compile-time query validations for Kotlin Multiplatform. PostgreSQL, MySQL/MariaDB,
 and SQLite are supported.
@@ -290,7 +291,7 @@ See [Running queries](https://smyrgeorge.github.io/sqlx4k/guide/queries/),
     - [PostgreSQL LISTEN/NOTIFY](https://smyrgeorge.github.io/sqlx4k/databases/postgresql/#listen-notify)
     - [PostgreSQL Message Queue (PGMQ)](https://smyrgeorge.github.io/sqlx4k/extensions/pgmq/)
     - [SQLDelight](https://smyrgeorge.github.io/sqlx4k/extensions/sqldelight/)
-- [Supported targets](https://smyrgeorge.github.io/sqlx4k/platforms/): JVM, Android, iOS, macOS, Linux, Windows
+- [Supported targets](https://smyrgeorge.github.io/sqlx4k/platforms/): JVM, Android, iOS, macOS, Linux, Windows, Browser (SQLite, wasmJs)
 
 ## Examples
 

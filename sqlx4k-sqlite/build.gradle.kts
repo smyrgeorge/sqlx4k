@@ -30,12 +30,21 @@ kotlin {
                 implementation(libs.kotlin.test)
                 implementation(libs.assertk)
                 implementation(libs.kotlinx.io.core)
+                // For TestResult: a test is a Promise in the browser (see runSQLiteTest).
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
         jvmMain {
             dependencies {
                 implementation(libs.sqlite.jdbc)
                 implementation(libs.hikaricp)
+            }
+        }
+        // Only present when the wasmJs target is selected (-Ptargets=...,wasmJs).
+        matching { it.name == "wasmJsMain" }.configureEach {
+            dependencies {
+                // The official SQLite WebAssembly build, run in a Web Worker (see SQLiteWorker).
+                implementation(npm("@sqlite.org/sqlite-wasm", libs.versions.sqlite.wasm.get()))
             }
         }
         named("androidHostTest") {

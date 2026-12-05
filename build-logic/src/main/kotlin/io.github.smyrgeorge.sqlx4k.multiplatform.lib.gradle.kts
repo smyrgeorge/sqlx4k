@@ -4,6 +4,7 @@ import java.lang.System.getenv
 import org.gradle.nativeplatform.platform.internal.ArchitectureInternal
 import org.gradle.nativeplatform.platform.internal.DefaultNativePlatform
 import org.gradle.nativeplatform.platform.internal.DefaultOperatingSystem
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
@@ -56,6 +57,18 @@ extensions.configure<KotlinMultiplatformExtension> {
     targets.forEach {
         println("Enabling target $it")
         availableTargets[it]?.invoke()
+    }
+
+    // The browser target, for the modules that support it (see Utils.isWasmJsEnabled). Tests run in headless Chrome.
+    if (Utils.isWasmJsEnabled(project)) {
+        @OptIn(ExperimentalWasmDsl::class)
+        wasmJs {
+            browser {
+                testTask {
+                    useKarma { useChromeHeadless() }
+                }
+            }
+        }
     }
 
     applyDefaultHierarchyTemplate()

@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 
 class QueryExecutorFetchTests {
 
@@ -39,14 +39,14 @@ class QueryExecutorFetchTests {
     }
 
     @Test
-    fun `the row mapper overloads map every streamed row in order`() = runBlocking {
+    fun `the row mapper overloads map every streamed row in order`() = runTest {
         val executor = StubExecutor()
         assertThat(executor.fetch("select 1;", mapper).toList()).isEqualTo(listOf(1, 2, 3))
         assertThat(executor.fetch(Statement.create("select 1;"), mapper).toList()).isEqualTo(listOf(10, 20))
     }
 
     @Test
-    fun `the row mapper overloads forward the fetch size and default it when omitted`() = runBlocking {
+    fun `the row mapper overloads forward the fetch size and default it when omitted`() = runTest {
         val executor = StubExecutor()
         executor.fetch("select 1;", mapper).toList()
         assertThat(executor.lastFetchSize).isEqualTo(QueryExecutor.DEFAULT_FETCH_SIZE)

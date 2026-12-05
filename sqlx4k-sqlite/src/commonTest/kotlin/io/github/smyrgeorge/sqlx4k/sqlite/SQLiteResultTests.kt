@@ -7,21 +7,20 @@ import assertk.assertions.isEqualTo
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlinx.coroutines.runBlocking
 
 class SQLiteResultTests : SQLiteTestBase() {
 
     private val db = testSQLite("SQLiteResultTests")
 
     @AfterTest
-    fun tearDown(): Unit = runBlocking { db.close().getOrThrow() }
+    fun tearDown() = closeAfterTest(db)
 
     private fun newTable(): String = "t_res_${Random.nextInt(1_000_000)}"
 
     @Test
-    fun `empty result set still reports column metadata`(): Unit = runBlocking {
+    fun `empty result set still reports column metadata`() = runSQLiteTest {
         // The native driver is backed by the sqlx core, which reports no columns for a result without rows.
-        if (testPlatform == TestPlatform.Native) return@runBlocking
+        if (testPlatform == TestPlatform.Native) return@runSQLiteTest
         val table = newTable()
         try {
             db.execute("create table $table(id integer primary key, name text)").getOrThrow()
@@ -37,7 +36,7 @@ class SQLiteResultTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `text value 'null' is not coerced to SQL NULL`(): Unit = runBlocking {
+    fun `text value 'null' is not coerced to SQL NULL`() = runSQLiteTest {
         val rs = db.fetchAll("select 'null' as v").getOrThrow()
         assertThat(rs.first().get(0).asStringOrNull()).isEqualTo("null")
     }

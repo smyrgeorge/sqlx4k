@@ -12,23 +12,23 @@ import io.github.smyrgeorge.sqlx4k.utils.FakeDriver
 import io.github.smyrgeorge.sqlx4k.impl.coroutines.TransactionContext
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 
 class TransactionContextTests {
 
     @Test
-    fun `currentOrNull is null outside any context`() = runBlocking {
+    fun `currentOrNull is null outside any context`() = runTest {
         assertThat(TransactionContext.currentOrNull()).isNull()
     }
 
     @Test
-    fun `current throws outside any context`() = runBlocking {
+    fun `current throws outside any context`() = runTest {
         val ex = assertFailsWith<IllegalStateException> { TransactionContext.current() }
         assertThat(ex.message).isEqualTo("No transaction context found.")
     }
 
     @Test
-    fun `new commits on success and exposes the current context inside`() = runBlocking {
+    fun `new commits on success and exposes the current context inside`() = runTest {
         val db = FakeDriver()
         var seen: TransactionContext? = null
         val result = TransactionContext.new(db) {
@@ -43,7 +43,7 @@ class TransactionContextTests {
     }
 
     @Test
-    fun `new rolls back and rethrows on failure`() = runBlocking {
+    fun `new rolls back and rethrows on failure`() = runTest {
         val db = FakeDriver()
         val ex = assertFailsWith<IllegalStateException> {
             TransactionContext.new(db) { error("boom") }
@@ -54,7 +54,7 @@ class TransactionContextTests {
     }
 
     @Test
-    fun `withCurrent without db reuses the active context`() = runBlocking {
+    fun `withCurrent without db reuses the active context`() = runTest {
         val db = FakeDriver()
         TransactionContext.new(db) {
             val outer = TransactionContext.current()
@@ -66,15 +66,14 @@ class TransactionContextTests {
     }
 
     @Test
-    fun `withCurrent without db throws when there is no active context`() = runBlocking {
+    fun `withCurrent without db throws when there is no active context`() = runTest {
         assertFailsWith<IllegalStateException> {
             TransactionContext.withCurrent { 1 }
         }
-        Unit
     }
 
     @Test
-    fun `withCurrent with db creates a new context when none is active`() = runBlocking {
+    fun `withCurrent with db creates a new context when none is active`() = runTest {
         val db = FakeDriver()
         val result = TransactionContext.withCurrent(db) { 9 }
         assertThat(result).isEqualTo(9)
@@ -83,7 +82,7 @@ class TransactionContextTests {
     }
 
     @Test
-    fun `withCurrent with db reuses an active context without a new begin`() = runBlocking {
+    fun `withCurrent with db reuses an active context without a new begin`() = runTest {
         val db = FakeDriver()
         TransactionContext.new(db) {
             TransactionContext.withCurrent(db) { 1 }
@@ -92,7 +91,7 @@ class TransactionContextTests {
     }
 
     @Test
-    fun `nested new opens independent transactions and restores the outer context`() = runBlocking {
+    fun `nested new opens independent transactions and restores the outer context`() = runTest {
         val db = FakeDriver()
         TransactionContext.new(db) {
             val outer = TransactionContext.current()
@@ -106,7 +105,7 @@ class TransactionContextTests {
     }
 
     @Test
-    fun `withCurrent with db reuses the active context and runs the block once when it returns null`() = runBlocking {
+    fun `withCurrent with db reuses the active context and runs the block once when it returns null`() = runTest {
         // Regression guard: withCurrent(db) must run the block exactly once and reuse the active
         // transaction even when the block returns null (no spurious second execution / extra begin).
         val db = FakeDriver()

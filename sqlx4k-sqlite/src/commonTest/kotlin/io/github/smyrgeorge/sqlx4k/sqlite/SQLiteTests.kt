@@ -32,7 +32,6 @@ import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -42,13 +41,13 @@ class SQLiteTests : SQLiteTestBase() {
     private val db = testSQLite("SQLiteTests", options = ConnectionPool.Options.builder().maxConnections(10).build())
 
     @AfterTest
-    fun tearDown(): Unit = runBlocking { db.close().getOrThrow() }
+    fun tearDown() = closeAfterTest(db)
 
     private fun newTable(): String = "t_${Random.nextInt(1_000_000)}"
 
     @OptIn(ExperimentalUuidApi::class, ExperimentalTime::class)
     @Test
-    fun `Test basic type mappings`(): Unit = runBlocking {
+    fun `Test basic type mappings`() = runSQLiteTest {
         // language=SQLite
         val types = """
             select
@@ -101,7 +100,7 @@ class SQLiteTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `execute and fetchAll should work`(): Unit = runBlocking {
+    fun `execute and fetchAll should work`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;") }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -121,7 +120,7 @@ class SQLiteTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `execute and fetchAll with prepared statements should work`(): Unit = runBlocking {
+    fun `execute and fetchAll with prepared statements should work`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;") }
         db.execute("create table if not exists $table(id integer primary key autoincrement, v int not null);")
@@ -160,7 +159,7 @@ class SQLiteTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `text with embedded NUL should decode in full`(): Unit = runBlocking {
+    fun `text with embedded NUL should decode in full`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;") }
         db.execute("create table $table(id integer primary key, v text);").getOrThrow()
@@ -183,7 +182,7 @@ class SQLiteTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `text with embedded NUL should round-trip through bound parameters`(): Unit = runBlocking {
+    fun `text with embedded NUL should round-trip through bound parameters`() = runSQLiteTest {
         val table = newTable()
         runCatching { db.execute("drop table if exists $table;") }
         db.execute("create table $table(id integer primary key, v text);").getOrThrow()
@@ -214,9 +213,9 @@ class SQLiteTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `invalid UTF-8 text should decode with replacement characters`(): Unit = runBlocking {
+    fun `invalid UTF-8 text should decode with replacement characters`() = runSQLiteTest {
         // Robolectric's SQLite returns an empty string for invalid UTF-8 through Cursor.getString.
-        if (testPlatform == TestPlatform.Android) return@runBlocking
+        if (testPlatform == TestPlatform.Android) return@runSQLiteTest
         val sql = "select cast(x'ff' as text), cast(x'61ff62' as text), cast(x'61c3' as text)"
         for (row in listOf(
             db.fetchAll(sql).getOrThrow().first(),
@@ -232,7 +231,7 @@ class SQLiteTests : SQLiteTestBase() {
 
     // Every target enforces foreign keys, as the native driver (sqlx) does: SQLite leaves them off by default.
     @Test
-    fun `foreign keys are enforced`(): Unit = runBlocking {
+    fun `foreign keys are enforced`() = runSQLiteTest {
         val parent = "t_fk_parent_${Random.nextInt(1_000_000)}"
         val child = "t_fk_child_${Random.nextInt(1_000_000)}"
         db.execute("create table $parent(id integer primary key);").getOrThrow()
@@ -254,7 +253,7 @@ class SQLiteTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `execute returns the rows affected and runs every statement of the SQL`(): Unit = runBlocking {
+    fun `execute returns the rows affected and runs every statement of the SQL`() = runSQLiteTest {
         val table = "t_exec_${Random.nextInt(1_000_000)}"
         db.execute("create table $table(id integer primary key, v int not null);").getOrThrow()
         try {
@@ -273,7 +272,7 @@ class SQLiteTests : SQLiteTestBase() {
 
     // An UPSERT that updates its row leaves the connection's last inserted rowid as an earlier insert left it.
     @Test
-    fun `an UPSERT that updated its row reports no generated id`(): Unit = runBlocking {
+    fun `an UPSERT that updated its row reports no generated id`() = runSQLiteTest {
         val items = "t_upsert_items_${Random.nextInt(1_000_000)}"
         val counters = "t_upsert_counters_${Random.nextInt(1_000_000)}"
         db.execute("create table $items(id integer primary key, v text);").getOrThrow()
@@ -306,7 +305,7 @@ class SQLiteTests : SQLiteTestBase() {
 
     // A rowid is 0 only when inserted as such: it is the insert's generated id all the same.
     @Test
-    fun `an insert of rowid 0 reports it`(): Unit = runBlocking {
+    fun `an insert of rowid 0 reports it`() = runSQLiteTest {
         val table = "t_rowid0_${Random.nextInt(1_000_000)}"
         db.execute("create table $table(id integer primary key, v text);").getOrThrow()
         try {

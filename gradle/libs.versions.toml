@@ -40,6 +40,8 @@ calcite = "1.42.0"
 log4k = "2.5.0"
 # https://github.com/xerial/sqlite-jdbc
 sqlite-jdbc = "3.54.1.0"
+# https://www.npmjs.com/package/@sqlite.org/sqlite-wasm
+sqlite-wasm = "3.54.1-build1"
 # https://github.com/brettwooldridge/HikariCP
 hikaricp = "7.1.0"
 # https://github.com/arrow-kt/arrow

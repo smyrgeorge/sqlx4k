@@ -71,10 +71,21 @@ object Utils {
                     "macosArm64",
                     "linuxArm64",
                     "linuxX64",
-                    "mingwX64"
+                    "mingwX64",
+                    "wasmJs",
                 )
 
                 else -> it.split(",").map { t -> t.trim() }
             }
         } ?: listOf("jvm", defaultTarget) // Default for local development.
+
+    /**
+     * The modules that support the `wasmJs` (browser) target. Every other module ignores `wasmJs` in
+     * `-Ptargets`: their drivers (Rust over FFI, JDBC, r2dbc, ...) have no browser counterpart.
+     */
+    private val wasmJsProjects = setOf("sqlx4k", "sqlx4k-sqlite")
+
+    /** Whether the `wasmJs` target is selected (see [targetsOf]) and [project] supports it. */
+    fun isWasmJsEnabled(project: Project): Boolean =
+        project.name in wasmJsProjects && "wasmJs" in targetsOf(project)
 }

@@ -13,14 +13,13 @@ import io.github.smyrgeorge.sqlx4k.impl.extensions.asLong
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlinx.coroutines.runBlocking
 
 class SQLiteExecuteResultTests : SQLiteTestBase() {
 
     private val db = testSQLite("SQLiteExecuteResultTests")
 
     @AfterTest
-    fun tearDown(): Unit = runBlocking { db.close().getOrThrow() }
+    fun tearDown() = closeAfterTest(db)
 
     private suspend fun table(): String {
         val table = "t_exec_${Random.nextInt(1_000_000)}"
@@ -41,12 +40,12 @@ class SQLiteExecuteResultTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `insert reports the generated id through the pool`(): Unit = runBlocking {
+    fun `insert reports the generated id through the pool`() = runSQLiteTest {
         insertsReportTheirIds(db, table())
     }
 
     @Test
-    fun `insert reports the generated id through a connection`(): Unit = runBlocking {
+    fun `insert reports the generated id through a connection`() = runSQLiteTest {
         val table = table()
         val cn = db.acquire().getOrThrow()
         try {
@@ -57,13 +56,13 @@ class SQLiteExecuteResultTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `insert reports the generated id through a transaction`(): Unit = runBlocking {
+    fun `insert reports the generated id through a transaction`() = runSQLiteTest {
         val table = table()
         db.transaction { insertsReportTheirIds(this, table) }
     }
 
     @Test
-    fun `multi-row insert reports the last generated id`(): Unit = runBlocking {
+    fun `multi-row insert reports the last generated id`() = runSQLiteTest {
         val table = table()
         val res = db.executeWithResult("insert into $table(v) values ('a'), ('b'), ('c');").getOrThrow()
         val lastId = db.fetchAll("select max(id) from $table;").getOrThrow().first().get(0).asLong()
@@ -71,7 +70,7 @@ class SQLiteExecuteResultTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `statements that generate no id report none`(): Unit = runBlocking {
+    fun `statements that generate no id report none`() = runSQLiteTest {
         val table = table()
         db.execute("insert into $table(v) values ('a'), ('b');").getOrThrow()
         // SQLite keeps the last inserted rowid per connection: an UPDATE must not report it.
@@ -86,7 +85,7 @@ class SQLiteExecuteResultTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `execute still reports the affected rows`(): Unit = runBlocking {
+    fun `execute still reports the affected rows`() = runSQLiteTest {
         val table = table()
         assertThat(db.execute(Statement.create("insert into $table(v) values (?), (?);").bind(0, "a").bind(1, "b"))
             .getOrThrow()).isEqualTo(2L)

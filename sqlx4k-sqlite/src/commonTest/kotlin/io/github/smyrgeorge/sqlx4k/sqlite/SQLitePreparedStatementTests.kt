@@ -25,7 +25,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
-import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -38,13 +37,13 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
     )
 
     @AfterTest
-    fun tearDown(): Unit = runBlocking { db.close().getOrThrow() }
+    fun tearDown() = closeAfterTest(db)
 
     private fun newTable(): String = "t_ps_${Random.nextInt(1_000_000)}"
 
     // ---- Positional parameters (?) ----
     @Test
-    fun `positional params with basic types`(): Unit = runBlocking {
+    fun `positional params with basic types`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -95,7 +94,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Named parameters (:name) ----
     @Test
-    fun `named params with basic types`(): Unit = runBlocking {
+    fun `named params with basic types`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -146,7 +145,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Null parameter binding ----
     @Test
-    fun `null parameter binding`(): Unit = runBlocking {
+    fun `null parameter binding`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -186,7 +185,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
     // ---- Date, Time and UUID types ----
     // Note: SQLite stores dates/times as text and has no native timestamptz support.
     @Test
-    fun `date time and uuid types as parameters`(): Unit = runBlocking {
+    fun `date time and uuid types as parameters`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -229,7 +228,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // LocalTime/LocalDateTime.toString omit zero seconds ("09:00"): the values must still bind and read back.
     @Test
-    fun `time and datetime values without seconds round-trip`(): Unit = runBlocking {
+    fun `time and datetime values without seconds round-trip`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -272,7 +271,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Type cast preservation ----
     @Test
-    fun `type cast preservation with params`(): Unit = runBlocking {
+    fun `type cast preservation with params`() = runSQLiteTest {
         // SQLite uses cast() expressions; verify params work correctly inside them
         val select = Statement.create("select cast(? as text) as casted, cast(:val as integer) as named_cast")
             .bind(0, "hello")
@@ -287,7 +286,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Reused named parameter ----
     @Test
-    fun `reused named parameter`(): Unit = runBlocking {
+    fun `reused named parameter`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -313,7 +312,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- String escaping (SQL injection prevention) ----
     @Test
-    fun `string values with special characters`(): Unit = runBlocking {
+    fun `string values with special characters`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -336,7 +335,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Collection expansion: List with IN ----
     @Test
-    fun `list expansion with IN clause`(): Unit = runBlocking {
+    fun `list expansion with IN clause`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -362,7 +361,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Collection expansion: Set with IN ----
     @Test
-    fun `set expansion with IN clause`(): Unit = runBlocking {
+    fun `set expansion with IN clause`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -388,7 +387,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Collection expansion: IntArray ----
     @Test
-    fun `intArray expansion with IN clause`(): Unit = runBlocking {
+    fun `intArray expansion with IN clause`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -414,7 +413,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Collection expansion: LongArray ----
     @Test
-    fun `longArray expansion with IN clause`(): Unit = runBlocking {
+    fun `longArray expansion with IN clause`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -440,7 +439,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Collection expansion: Set with custom types ----
     @Test
-    fun `set expansion with custom types`(): Unit = runBlocking {
+    fun `set expansion with custom types`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -467,7 +466,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Collection expansion mixed with scalar params ----
     @Test
-    fun `collection expansion mixed with scalar params`(): Unit = runBlocking {
+    fun `collection expansion mixed with scalar params`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -497,7 +496,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Custom type via ValueEncoder ----
     @Test
-    fun `custom type with encoder as positional param`(): Unit = runBlocking {
+    fun `custom type with encoder as positional param`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -518,7 +517,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `custom type with encoder as named param`(): Unit = runBlocking {
+    fun `custom type with encoder as named param`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -541,7 +540,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `custom type in collection expansion`(): Unit = runBlocking {
+    fun `custom type in collection expansion`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -566,7 +565,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `custom type mixed with primitives and collections`(): Unit = runBlocking {
+    fun `custom type mixed with primitives and collections`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -602,7 +601,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `reused named param with custom type`(): Unit = runBlocking {
+    fun `reused named param with custom type`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -626,7 +625,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `custom type with type cast`(): Unit = runBlocking {
+    fun `custom type with type cast`() = runSQLiteTest {
         // Custom type + SQLite cast() must not confuse the scanner
         val select = Statement.create("select cast(:tag as text) as casted, cast(? as integer) as amount")
             .bind("tag", Tag("hello"))
@@ -640,7 +639,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `enum as parameter`(): Unit = runBlocking {
+    fun `enum as parameter`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
@@ -661,7 +660,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `char as parameter`(): Unit = runBlocking {
+    fun `char as parameter`() = runSQLiteTest {
         val select = Statement.create("select cast(? as text) as ch")
             .bind(0, 'Z')
         val row = db.fetchAll(select).getOrThrow().first()
@@ -669,7 +668,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
     }
 
     @Test
-    fun `byte as parameter`(): Unit = runBlocking {
+    fun `byte as parameter`() = runSQLiteTest {
         val select = Statement.create("select cast(? as integer) as b")
             .bind(0, 5.toByte())
         val row = db.fetchAll(select).getOrThrow().first()
@@ -678,7 +677,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Empty collection guard ----
     @Test
-    fun `empty collection raises error`(): Unit = runBlocking {
+    fun `empty collection raises error`() = runSQLiteTest {
         val select = Statement.create("select 1 where 1 in ?")
             .bind(0, emptyList<Int>())
         val result = db.fetchAll(select)
@@ -687,7 +686,7 @@ class SQLitePreparedStatementTests : SQLiteTestBase() {
 
     // ---- Multiple rows with multiple params ----
     @Test
-    fun `batch insert and filtered select with multiple params`(): Unit = runBlocking {
+    fun `batch insert and filtered select with multiple params`() = runSQLiteTest {
         val table = newTable()
         try {
             db.execute(
