@@ -16,7 +16,10 @@ jobs:
   build:
     # Linux: the build covers the JVM, Android and the host's native target (linuxX64). The Apple targets are
     # only built on a macOS host.
-    runs-on: ubuntu-latest
+    # Pinned to 24.04: the GCC 15 of ubuntu-26.04 compiles C as C23 by default, so glibc redirects strtoul/sscanf
+    # of the vendored OpenSSL (sqlx4k-sqlite-cipher) to __isoc23_* symbols, which the older glibc sysroot that
+    # Kotlin/Native links linuxX64 executables against does not have.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout Project
         uses: actions/checkout@v7
