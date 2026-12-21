@@ -24,7 +24,7 @@ spring-boot = "4.2.0"
 # https://plugins.gradle.org/plugin/io.spring.dependency-management
 spring-depedency-management = "1.1.7"
 # https://github.com/r2dbc/r2dbc-pool
-r2dbc-pool = "1.0.2.RELEASE"
+r2dbc-pool = "1.0.3.RELEASE"
 # https://github.com/asyncer-io/r2dbc-mysql
 # https://mvnrepository.com/artifact/io.asyncer/r2dbc-mysql
 r2dbc-mysql = "1.4.3"
