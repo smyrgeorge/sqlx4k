@@ -6,7 +6,7 @@ kotlin = "2.5.0"
 # https://github.com/Kotlin/kotlinx-io
 kotlinx-io = "0.9.3"
 # https://github.com/Kotlin/kotlinx-datetime
-kotlinx-datetime = "0.8.0"
+kotlinx-datetime = "0.9.1"
 # https://github.com/Kotlin/kotlinx.coroutines
 kotlinx-coroutines = "1.11.0"
 # https://github.com/Kotlin/kotlinx.serialization
